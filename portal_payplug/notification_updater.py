@@ -2,6 +2,7 @@ import asyncio
 import csv
 import json
 import os
+import sys
 import pandas as pd
 from playwright.async_api import async_playwright, TimeoutError as PlaywrightTimeout
 from datetime import datetime
@@ -9,9 +10,10 @@ from datetime import datetime
 # ─── CONFIGURATION ────────────────────────────────────────────────────────────
 DATA_SOURCE  = "input/bank_transfer_accounts.csv"
 SESSION_FILE = "session.json"
+APP_ROOT     = "https://portal.payplug.com/"
 NOTIF_URL    = "https://portal.payplug.com/#/configuration/notifications"
 LOG_FILE     = f"results/results_notifications_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
-TEST_MODE    = False
+TEST_MODE = False
 
 ACCOUNT_SWITCHER_TRIGGER = "[data-e2e='account-switcher']"
 
@@ -73,6 +75,65 @@ def load_session(path: str) -> dict:
             if not isinstance(item.get("value"), str):
                 item["value"] = json.dumps(item["value"])
     return session
+
+
+async def get_authenticated_context(p, force_relogin: bool):
+    """Retourne (browser, context, page) prêts pour le traitement.
+
+    Mode LIVE (force_relogin=True) : ouvre un navigateur visible AVEC UN
+    CONTEXTE VIERGE (SESSION_FILE n'est volontairement pas rechargé) — la
+    détection automatique d'une session « encore valide » s'est avérée peu
+    fiable sur ce portail (OAuth2/Hydra, cf. login_challenge dans l'URL) et a
+    déjà provoqué des échecs silencieux. On exige donc systématiquement une
+    reconnexion manuelle complète (identifiants resaisis) avant de continuer
+    — confirmation explicite requise (terminal : touche Entrée ; dashboard :
+    bouton Oui/Non via le marqueur ###CONFIRM_REQUIRED###) — puis on poursuit
+    tout le traitement avec ce même
+    navigateur/contexte fraîchement authentifié (pas de second navigateur
+    headless : recharger ailleurs un storage_state tout juste écrit s'est
+    aussi avéré peu fiable, l'échange OAuth2/Hydra n'étant pas forcément
+    terminé au moment de la sauvegarde).
+
+    Mode TEST (force_relogin=False) : réutilise SESSION_FILE tel quel dans un
+    navigateur visible, sans vérification ni reconnexion forcée —
+    comportement volontairement simple pour un test rapide à 1 ligne."""
+    browser = await p.chromium.launch(headless=False)
+
+    if not force_relogin:
+        saved_state = load_session(SESSION_FILE) if os.path.exists(SESSION_FILE) else None
+        context = await browser.new_context(storage_state=saved_state) if saved_state else await browser.new_context()
+        page    = await context.new_page()
+        try:
+            await page.goto(APP_ROOT, wait_until="domcontentloaded", timeout=15000)
+        except Exception:
+            pass
+        return browser, context, page
+
+    context = await browser.new_context()
+    page    = await context.new_page()
+    try:
+        await page.goto(APP_ROOT, wait_until="domcontentloaded", timeout=15000)
+    except Exception:
+        pass
+
+    print("─────────────────────────────────────────────")
+    print("Connexion PayPlug requise (mode LIVE — reconnexion systématique).")
+    print("Connecte-toi manuellement dans le navigateur, puis confirme ci-dessous.")
+    print("─────────────────────────────────────────────")
+    print("###CONFIRM_REQUIRED###")
+    try:
+        typed = input("  Connexion effectuée, continuer ? (o/N) : ").strip().lower()
+    except EOFError:
+        typed = ""
+    if typed not in ("o", "oui", "y", "yes"):
+        print("⚠ Connexion non confirmée — arrêt.")
+        await browser.close()
+        sys.exit(1)
+
+    await context.storage_state(path=SESSION_FILE)
+    print(f"✓ Session PayPlug sauvegardée → {SESSION_FILE}\n")
+
+    return browser, context, page
 
 
 async def switch_account(page, company_ref: str) -> None:
@@ -286,11 +347,11 @@ async def main():
     results = []
 
     async with async_playwright() as p:
-        browser = await p.chromium.launch(headless=not TEST_MODE)
-        context = await browser.new_context(storage_state=load_session(SESSION_FILE))
-        page    = await context.new_page()
-
-        await page.goto("https://portal.payplug.com/", wait_until="domcontentloaded")
+        browser, context, page = await get_authenticated_context(p, force_relogin=not TEST_MODE)
+        try:
+            await page.goto(APP_ROOT, wait_until="domcontentloaded", timeout=15000)
+        except Exception:
+            pass
 
         for _, row in df.iterrows():
             company_ref  = str(row["company_ref"]).strip()

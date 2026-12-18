@@ -65,6 +65,7 @@ body {
 .bot-tile.success .bot-tile-icon { background: rgba(5,150,105,.2);   color: #34d399; }
 .bot-tile.warning .bot-tile-icon { background: rgba(217,119,6,.2);   color: #fbbf24; }
 .bot-tile.danger  .bot-tile-icon { background: rgba(220,38,38,.2);   color: #f87171; }
+.bot-tile.info    .bot-tile-icon { background: rgba(124,58,237,.2);  color: #a78bfa; }
 
 .bot-tile-name {
   font-size: 1rem;
@@ -125,6 +126,7 @@ body {
 .success #detail-title-icon { background: rgba(5,150,105,.2);   color: #34d399; }
 .warning #detail-title-icon { background: rgba(217,119,6,.2);   color: #fbbf24; }
 .danger  #detail-title-icon { background: rgba(220,38,38,.2);   color: #f87171; }
+.info    #detail-title-icon { background: rgba(124,58,237,.2);  color: #a78bfa; }
 
 #detail-title-text .name { font-size: 1.1rem; font-weight: 700; color: #f1f5f9; }
 #detail-title-text .sub  { font-size: .78rem; color: #64748b; margin-top: 2px; }
@@ -164,6 +166,20 @@ body {
 }
 
 /* ── Session badge ─────────────────────────────────────────────────────────── */
+.session-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 12px;
+  border-right: 1px solid #334155;
+}
+.session-group:last-child { border-right: none; padding-right: 0; }
+.session-label {
+  font-size: .72rem;
+  color: #64748b;
+  font-weight: 600;
+  white-space: nowrap;
+}
 .session-badge {
   display: inline-flex;
   align-items: center;
@@ -426,6 +442,8 @@ body {
 .btn-run.warning:hover { background: #b45309; }
 .btn-run.danger  { background: #dc2626; color: white; }
 .btn-run.danger:hover  { background: #b91c1c; }
+.btn-run.info    { background: #7c3aed; color: white; }
+.btn-run.info:hover    { background: #6d28d9; }
 
 .btn-run-outline {
   border-radius: 8px;
@@ -443,6 +461,8 @@ body {
 .btn-run-outline.warning:hover { background: rgba(217,119,6,.15); }
 .btn-run-outline.danger  { border: 1px solid #dc2626; color: #f87171; }
 .btn-run-outline.danger:hover  { background: rgba(220,38,38,.15); }
+.btn-run-outline.info    { border: 1px solid #7c3aed; color: #a78bfa; }
+.btn-run-outline.info:hover    { background: rgba(124,58,237,.15); }
 
 /* ── CSV cards ─────────────────────────────────────────────────────────────── */
 .csv-dot {
@@ -529,3 +549,130 @@ body {
   line-height: 1.6;
 }
 #csvTextarea::placeholder { color: #334155; }
+
+/* ── Navbar link button ───────────────────────────────────────────────────── */
+.navbar-link-btn {
+  background: transparent;
+  border: 1px solid #334155;
+  color: #94a3b8;
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: .8rem;
+  cursor: pointer;
+  transition: background .15s, color .15s;
+}
+.navbar-link-btn:hover { background: #1e293b; color: #e2e8f0; }
+
+/* ── View : Statistiques d'usage ─────────────────────────────────────────── */
+#view-usage { display: none; }
+
+#usage-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 24px 40px 0;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+#usage-back {
+  display: flex; align-items: center; gap: 6px;
+  background: #1e293b;
+  border: 1px solid #334155;
+  color: #94a3b8;
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-size: .82rem;
+  cursor: pointer;
+  transition: background .15s, color .15s;
+  white-space: nowrap;
+}
+#usage-back:hover { background: #334155; color: #e2e8f0; }
+#usage-title-text .name { font-size: 1.1rem; font-weight: 700; color: #f1f5f9; }
+#usage-title-text .sub  { font-size: .78rem; color: #64748b; margin-top: 2px; max-width: 640px; }
+
+.usage-body {
+  padding: 24px 40px 60px;
+  max-width: 1200px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.usage-kpi-row { display: flex; gap: 16px; flex-wrap: wrap; }
+.usage-kpi {
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 16px;
+  padding: 18px 24px;
+  min-width: 160px;
+  flex: 1;
+}
+.usage-kpi-value { font-size: 1.8rem; font-weight: 700; color: #f1f5f9; }
+.usage-kpi-label { font-size: .75rem; color: #64748b; margin-top: 4px; }
+
+/* Tendance hebdo */
+.usage-weekly-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  height: 120px;
+  padding-top: 8px;
+}
+.usage-weekly-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: 100%;
+}
+.usage-weekly-bar {
+  width: 100%;
+  max-width: 28px;
+  background: linear-gradient(180deg, #60a5fa, #2563eb);
+  border-radius: 4px 4px 0 0;
+  min-height: 2px;
+}
+.usage-weekly-label { font-size: .68rem; color: #64748b; margin-top: 6px; white-space: nowrap; }
+
+/* Top scripts */
+.usage-bar-row { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.usage-bar-label { width: 260px; flex-shrink: 0; font-size: .82rem; color: #e2e8f0; }
+.usage-bar-sub { font-size: .7rem; color: #64748b; }
+.usage-bar-track { flex: 1; background: #0f172a; border-radius: 6px; height: 10px; overflow: hidden; }
+.usage-bar-fill { height: 100%; background: linear-gradient(90deg, #2563eb, #60a5fa); border-radius: 6px; }
+.usage-bar-count { width: 36px; text-align: right; font-size: .82rem; color: #94a3b8; font-weight: 600; }
+
+/* Détail par bot */
+#usage-bots { display: flex; flex-direction: column; gap: 20px; }
+.usage-bot-panel .panel-header { justify-content: space-between; }
+.usage-bot-total { color: #94a3b8; font-weight: 600; text-transform: none; letter-spacing: 0; }
+
+.usage-table { width: 100%; border-collapse: collapse; font-size: .82rem; }
+.usage-table th {
+  text-align: left;
+  padding: 10px 16px;
+  font-size: .68rem;
+  text-transform: uppercase;
+  letter-spacing: .6px;
+  color: #64748b;
+  border-bottom: 1px solid #334155;
+}
+.usage-table td { padding: 10px 16px; border-bottom: 1px solid #1e293b; color: #e2e8f0; vertical-align: middle; }
+.usage-table tr:last-child td { border-bottom: none; }
+.usage-file { font-size: .7rem; color: #64748b; margin-top: 2px; }
+.usage-num { text-align: right; font-variant-numeric: tabular-nums; }
+.usage-ok  { color: #34d399; }
+.usage-err { color: #f87171; }
+.usage-date { color: #94a3b8; white-space: nowrap; }
+.usage-minutes-input {
+  width: 72px;
+  background: #0f172a;
+  border: 1px solid #334155;
+  color: #e2e8f0;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: .8rem;
+}
+.usage-minutes-input:focus { outline: none; border-color: #2563eb; }

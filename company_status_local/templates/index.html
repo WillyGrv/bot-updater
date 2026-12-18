@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Bots PayPlug — local</title>
+  <style>
+    :root { color-scheme: light; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+      max-width: 760px;
+      margin: 40px auto;
+      padding: 0 20px;
+      color: #1a1a1a;
+      background: #f7f7f8;
+    }
+    h1 { font-size: 20px; margin-bottom: 4px; }
+    p.sub { color: #666; margin-top: 0; font-size: 14px; }
+    .card {
+      background: #fff;
+      border: 1px solid #e2e2e4;
+      border-radius: 10px;
+      padding: 22px 24px;
+      margin-bottom: 20px;
+    }
+    label { font-weight: 600; font-size: 13px; display: block; margin: 16px 0 6px; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; }
+    .choice {
+      border: 1px solid #d6d6d9;
+      border-radius: 8px;
+      padding: 8px 14px;
+      cursor: pointer;
+      font-size: 14px;
+      user-select: none;
+    }
+    .choice input { margin-right: 6px; }
+    .choice.selected { border-color: #2563eb; background: #eef3ff; }
+    textarea, input[type=text], input[type=password] {
+      width: 100%;
+      box-sizing: border-box;
+      border: 1px solid #d6d6d9;
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 14px;
+      font-family: inherit;
+    }
+    textarea { min-height: 110px; font-family: ui-monospace, monospace; }
+    .hint { color: #777; font-size: 12px; margin-top: 4px; }
+    #sandboxCreds { display: none; }
+    button {
+      margin-top: 20px;
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 18px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:disabled { background: #a9c0ef; cursor: default; }
+    button.secondary { background: #e5484d; }
+    #confirmBox {
+      display: none;
+      background: #fff8e1;
+      border: 1px solid #f0c849;
+      border-radius: 8px;
+      padding: 14px 16px;
+      margin-top: 16px;
+      font-size: 14px;
+    }
+    #logBox {
+      background: #0f1115;
+      color: #d7f0d7;
+      font-family: ui-monospace, monospace;
+      font-size: 12.5px;
+      border-radius: 8px;
+      padding: 14px;
+      height: 280px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      margin-top: 16px;
+      display: none;
+    }
+    #summary { margin-top: 14px; font-size: 14px; display: none; }
+    a.dl { color: #2563eb; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h1>Bots PayPlug — local</h1>
+  <p class="sub">Version locale — le navigateur s'ouvre en visible sur cette machine (SSO Okta / MFA fonctionnent normalement).</p>
+
+  <div class="card">
+    <label>Bot</label>
+    <div class="row" id="botChoices">
+      <label class="choice selected">
+        <input type="radio" name="bot" value="company_status" checked>
+        Company Status
+      </label>
+      <label class="choice">
+        <input type="radio" name="bot" value="scrapbot">
+        ScrapBot
+      </label>
+    </div>
+
+    <div id="envRow">
+      <label>Environnement</label>
+      <div class="row" id="envChoices">
+        {% for key, cfg in environments.items() %}
+          <label class="choice{% if loop.first %} selected{% endif %}">
+            <input type="radio" name="environment" value="{{ key }}" {% if loop.first %}checked{% endif %}>
+            {{ cfg.label }}
+          </label>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div id="companyStatusFields">
+      <label>Statut cible</label>
+      <div class="row" id="statusChoices">
+        {% for value, label in status_options.items() %}
+          <label class="choice{% if loop.first %} selected{% endif %}">
+            <input type="radio" name="status" value="{{ value }}" {% if loop.first %}checked{% endif %}>
+            {{ label }}
+          </label>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div id="scrapbotFields" style="display:none;">
+      <label>Données à extraire (plusieurs choix possibles)</label>
+      <div class="row" id="targetChoices">
+        {% for key, tdef in scrap_targets.items() %}
+          <label class="choice{% if loop.first %} selected{% endif %}">
+            <input type="checkbox" name="targets" value="{{ key }}" {% if loop.first %}checked{% endif %}>
+            {{ tdef.label }}
+          </label>
+        {% endfor %}
+      </div>
+      <div class="hint">ScrapBot fonctionne uniquement en Production (comme l'original).</div>
+    </div>
+
+    <div id="sandboxCreds">
+      <label>Identifiants de connexion (optionnel — sinon connexion manuelle / SSO Okta)</label>
+      <input type="text" id="login" placeholder="email">
+      <div style="height:6px"></div>
+      <input type="password" id="password" placeholder="mot de passe">
+      <div class="hint">Laisse vide pour te connecter toi-même (SSO Okta avec MFA, ou email/mdp) dans le Chromium qui s'ouvrira.</div>
+    </div>
+
+    <label>IDs à traiter (un par ligne)</label>
+    <textarea id="ids">{{ default_ids }}</textarea>
+    <div class="hint">Pré-rempli depuis input/data.csv — modifie directement ici si besoin.</div>
+
+    <button id="runBtn" onclick="startJob()">Lancer</button>
+
+    <div id="confirmBox">
+      <div id="confirmText"></div>
+      <div style="margin-top:10px;">
+        <button onclick="answerConfirm(true)">Je suis connecté — continuer</button>
+        <button class="secondary" onclick="answerConfirm(false)">Annuler</button>
+      </div>
+    </div>
+
+    <div id="logBox"></div>
+
+    <div id="summary"></div>
+  </div>
+
+  <script>
+    document.querySelectorAll('#botChoices .choice, #envChoices .choice, #statusChoices .choice').forEach(el => {
+      el.addEventListener('click', () => {
+        el.parentElement.querySelectorAll('.choice').forEach(c => c.classList.remove('selected'));
+        el.classList.add('selected');
+      });
+    });
+
+    document.querySelectorAll('#targetChoices .choice').forEach(el => {
+      el.addEventListener('click', () => {
+        el.classList.toggle('selected', el.querySelector('input').checked);
+      });
+    });
+
+    function updateBotVisibility() {
+      const isScrap = document.querySelector('input[name=bot]:checked').value === 'scrapbot';
+      document.getElementById('envRow').style.display = isScrap ? 'none' : 'block';
+      document.getElementById('companyStatusFields').style.display = isScrap ? 'none' : 'block';
+      document.getElementById('scrapbotFields').style.display = isScrap ? 'block' : 'none';
+      document.getElementById('sandboxCreds').style.display = 'block';
+    }
+    document.querySelectorAll('input[name=bot]').forEach(r => r.addEventListener('change', updateBotVisibility));
+    updateBotVisibility();
+
+    let currentJob = null;
+    let pollTimer = null;
+
+    async function startJob() {
+      const botChoice = document.querySelector('input[name=bot]:checked').value;
+      const environment = document.querySelector('input[name=environment]:checked').value;
+      const status = document.querySelector('input[name=status]:checked').value;
+      const targets = Array.from(document.querySelectorAll('input[name=targets]:checked')).map(el => el.value);
+      const ids = document.getElementById('ids').value;
+      const login = document.getElementById('login').value;
+      const password = document.getElementById('password').value;
+
+      document.getElementById('runBtn').disabled = true;
+      document.getElementById('logBox').style.display = 'block';
+      document.getElementById('logBox').textContent = 'Démarrage...\n';
+      document.getElementById('summary').style.display = 'none';
+      document.getElementById('confirmBox').style.display = 'none';
+
+      const res = await fetch('/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bot: botChoice, environment, status, targets, ids, login, password }),
+      });
+      const data = await res.json();
+      if (data.error) {
+        document.getElementById('logBox').textContent += '✗ ' + data.error + '\n';
+        document.getElementById('runBtn').disabled = false;
+        return;
+      }
+      currentJob = data.job_id;
+      pollTimer = setInterval(pollStatus, 1000);
+    }
+
+    async function pollStatus() {
+      if (!currentJob) return;
+      const res = await fetch('/status/' + currentJob);
+      const data = await res.json();
+
+      document.getElementById('logBox').textContent = data.log;
+      document.getElementById('logBox').scrollTop = document.getElementById('logBox').scrollHeight;
+
+      if (data.status === 'awaiting_confirmation') {
+        document.getElementById('confirmBox').style.display = 'block';
+        document.getElementById('confirmText').textContent =
+          'Connecte-toi dans la fenêtre Chromium ouverte (SSO Okta + MFA si Sandbox, ou email/mot de passe), puis clique sur « Je suis connecté ».';
+      } else {
+        document.getElementById('confirmBox').style.display = 'none';
+      }
+
+      if (data.status === 'done' || data.status === 'error') {
+        clearInterval(pollTimer);
+        document.getElementById('runBtn').disabled = false;
+        if (data.status === 'done' && data.counts) {
+          const summary = document.getElementById('summary');
+          summary.style.display = 'block';
+          summary.innerHTML = `✓ Succès : ${data.counts.ok} / ${data.counts.total}` +
+            (data.has_result ? ` — <a class="dl" href="/download/${currentJob}">Télécharger le résultat (CSV)</a>` : '');
+        }
+      }
+    }
+
+    async function answerConfirm(accept) {
+      if (!currentJob) return;
+      document.getElementById('confirmBox').style.display = 'none';
+      await fetch('/confirm/' + currentJob, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accept }),
+      });
+    }
+  </script>
+</body>
+</html>

@@ -104,6 +104,48 @@ SCRAP_TARGETS = {
         "log_prefix": "naf_code",
         "extract":    "value",
     },
+    "mcc_code": {
+        "label":      "Code MCC",
+        "selector":   'input[name="mcc_code"]',
+        "column":     "mcc_code",
+        "log_prefix": "mcc_code",
+        "extract":    "value",
+    },
+    "kyc_status": {
+        "label":      "KYC Status",
+        "selector":   'select[name="kyc_status"]',
+        "column":     "kyc_status",
+        "log_prefix": "kyc_status",
+        "extract":    "select_text",
+    },
+    "organisation_id": {
+        "label":      "Organisation ID (realm_id)",
+        "selector":   '[data-e2e="realm-id"]',
+        "column":     "organisation_id",
+        "log_prefix": "organisation_id",
+        "extract":    "text",
+    },
+    "rib_titulaire": {
+        "label":      "Titulaire du compte (RIB)",
+        "selector":   'p:has(span.label:text-is("Titulaire du compte :"))',
+        "column":     "rib_titulaire",
+        "log_prefix": "rib_titulaire",
+        "extract":    "label_text",
+    },
+    "rib_iban": {
+        "label":      "IBAN (RIB)",
+        "selector":   'p:has(span.label:text-is("IBAN :"))',
+        "column":     "rib_iban",
+        "log_prefix": "rib_iban",
+        "extract":    "label_text",
+    },
+    "rib_bic": {
+        "label":      "BIC (RIB)",
+        "selector":   'p:has(span.label:text-is("BIC :"))',
+        "column":     "rib_bic",
+        "log_prefix": "rib_bic",
+        "extract":    "label_text",
+    },
     # Ajouter ici de nouveaux types de données à scraper
 }
 # ───────────────────────────────────────────────────────────────────────────────

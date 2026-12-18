@@ -12,6 +12,7 @@ import requests as req_lib
 import urllib3
 from pathlib import Path
 from glob import glob
+from datetime import datetime, timedelta
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
@@ -83,6 +84,24 @@ BOTS = [
                 ],
             },
             {
+                "file":        "sandbox_login.py",
+                "name":        "Sauvegarder la session Sandbox",
+                "section":     "secondaire",
+                "subtitle":    "Se connecter une fois en Sandbox (Okta) et exporter sandbox_session.json",
+                "description": "Connexion unique à admin-qa.payplug.com (SSO Okta, y compris la MFA, ou identifiants email + mot de passe si fournis), sans traiter de CSV — sert à générer/exporter sandbox_session.json, notamment pour l'importer dans la version web (company_status_web).",
+                "warning":     "Connexion manuelle dans Chromium (SSO Okta, y compris la MFA), sauf si des identifiants sont fournis ci-dessous.",
+                "inputs":      [],
+                "outputs":     ["sandbox_session.json"],
+                "interactive": True,
+                "params": [
+                    {
+                        "id":    "credentials",
+                        "type":  "credentials",
+                        "label": "Identifiants Sandbox (optionnel — email + mot de passe, sans Okta)",
+                    },
+                ],
+            },
+            {
                 "file":        "scrapbot.py",
                 "name":        "ScrapBot",
                 "section":     "principale",
@@ -96,19 +115,25 @@ BOTS = [
                         "type":    "checkbox_group",
                         "label":   "Données à scraper (une ou plusieurs)",
                         "options": [
-                            {"value": "company_ref",      "label": "Company Ref"},
-                            {"value": "raison_sociale",   "label": "Raison Sociale"},
-                            {"value": "siret",            "label": "SIRET"},
-                            {"value": "nom_commercial",   "label": "Nom Commercial"},
-                            {"value": "user_owner_email", "label": "User Owner Email"},
-                            {"value": "contact_email",    "label": "Contact Email"},
-                            {"value": "vat_number",       "label": "N° TVA intracommunautaire"},
-                            {"value": "adresse",          "label": "Adresse (siège social)"},
-                            {"value": "code_postal",      "label": "Code Postal"},
-                            {"value": "ville",            "label": "Ville"},
-                            {"value": "pays",             "label": "Pays"},
-                            {"value": "montant",          "label": "Montant"},
-                            {"value": "naf_code",         "label": "Code NAF"},
+                            {"value": "company_ref",      "label": "Company Ref",                  "group": "Identité"},
+                            {"value": "raison_sociale",   "label": "Raison Sociale",                "group": "Identité"},
+                            {"value": "nom_commercial",   "label": "Nom Commercial",                "group": "Identité"},
+                            {"value": "siret",            "label": "SIRET",                         "group": "Identité"},
+                            {"value": "vat_number",       "label": "N° TVA intracommunautaire",     "group": "Identité"},
+                            {"value": "adresse",          "label": "Adresse (siège social)",        "group": "Coordonnées"},
+                            {"value": "code_postal",      "label": "Code Postal",                   "group": "Coordonnées"},
+                            {"value": "ville",            "label": "Ville",                         "group": "Coordonnées"},
+                            {"value": "pays",             "label": "Pays",                          "group": "Coordonnées"},
+                            {"value": "user_owner_email", "label": "User Owner Email",              "group": "Coordonnées"},
+                            {"value": "contact_email",    "label": "Contact Email",                 "group": "Coordonnées"},
+                            {"value": "kyc_status",       "label": "KYC Status",                    "group": "Statuts & codes"},
+                            {"value": "naf_code",         "label": "Code NAF",                       "group": "Statuts & codes"},
+                            {"value": "mcc_code",         "label": "Code MCC",                       "group": "Statuts & codes"},
+                            {"value": "montant",          "label": "Montant",                       "group": "Financier"},
+                            {"value": "organisation_id",  "label": "Organisation ID (realm_id)",    "group": "Informations techniques"},
+                            {"value": "rib_titulaire",    "label": "Titulaire du compte (RIB)",     "group": "Coordonnées bancaires"},
+                            {"value": "rib_iban",         "label": "IBAN (RIB)",                     "group": "Coordonnées bancaires"},
+                            {"value": "rib_bic",          "label": "BIC (RIB)",                      "group": "Coordonnées bancaires"},
                         ],
                     },
                 ],
@@ -152,14 +177,14 @@ BOTS = [
                 "name":        "UpdaterBot",
                 "section":     "principale",
                 "subtitle":    "Mettre à jour des informations sur les fiches admin",
-                "description": "Lit data.csv et applique la valeur saisie sur chaque URL.",
-                "inputs":      ["data.csv (colonnes : id, url)", "session.json"],
+                "description": "Construit sa propre table (ID + champs à mettre à jour) via l'import CSV manuel de la pop-up de lancement — ne lit plus data.csv. Les champs ci-dessous sont 'fixes' (même valeur pour toutes les lignes) ; les champs scrapables (Raison Sociale, SIRET, Adresse, etc.) sont 'dynamiques' : 1 valeur par ID, via le tableau importé juste en dessous.",
+                "inputs":      ["Table CSV importée manuellement (colonne 'id' + 1 colonne par champ dynamique coché)", "session.json"],
                 "outputs":     ["results_XXXXXX.csv"],
                 "params": [
                     {
                         "id":     "fields",
                         "type":   "field_selector",
-                        "label":  "Champs à modifier",
+                        "label":  "Champs fixes à modifier (même valeur pour toutes les lignes)",
                         "fields": [
                             {
                                 "id":          "commentaire",
@@ -167,20 +192,6 @@ BOTS = [
                                 "field_type":  "comment",
                                 "value_mode":  "fixed",
                                 "placeholder": "ex: Compte validé le 21/05/2026",
-                            },
-                            {
-                                "id":         "siret",
-                                "label":      "SIRET",
-                                "field_type": "text",
-                                "value_mode": "dynamic",
-                                "csv_column": "siret",
-                            },
-                            {
-                                "id":          "contact_email",
-                                "label":       "Email de contact",
-                                "field_type":  "text",
-                                "value_mode":  "fixed",
-                                "placeholder": "ex: contact@example.com",
                             },
                             {
                                 "id":          "master_company_id",
@@ -212,11 +223,12 @@ BOTS = [
                                     {"value": "160",   "label": "Audrey Galy"},
                                     {"value": "18",    "label": "Antoine Grimaud"},
                                     {"value": "10388", "label": "Anaïs Nesse"},
-                                    {"value": "10594", "label": "antoine Rousseau"},
+                                    {"value": "10594", "label": "Antoine Rousseau"},
                                     {"value": "10323", "label": "Antoine Raynaud"},
                                     {"value": "20651", "label": "Arthur Robert_payplug"},
                                     {"value": "161",   "label": "Alessandro Ursini"},
                                     {"value": "10255", "label": "Chiara Chaignaud"},
+                                    {"value": "20768", "label": "Camille Coin"},
                                     {"value": "10280", "label": "Christelle Mentor"},
                                     {"value": "20692", "label": "Clément Willk-Fabia"},
                                     {"value": "30",    "label": "Eric Cohen"},
@@ -235,18 +247,39 @@ BOTS = [
                                     {"value": "10244", "label": "Marie Bruguera"},
                                     {"value": "127",   "label": "Martina Foggiano"},
                                     {"value": "20631", "label": "Matthew Houtart"},
+                                    {"value": "20738", "label": "Mathilde Motard"},
                                     {"value": "10327", "label": "Michelangelo Palumbo"},
                                     {"value": "67",    "label": "Marie-Rebecca El Hachem"},
                                     {"value": "10486", "label": "Nathan Duc"},
+                                    {"value": "20771", "label": "Nicolas Graff"},
                                     {"value": "10556", "label": "Oceane Schenker"},
                                     {"value": "10590", "label": "Pedro Rodrigues"},
                                     {"value": "10434", "label": "Romane Jarillon"},
                                     {"value": "20661", "label": "Romain Pastureau"},
                                     {"value": "10309", "label": "Ronan Ponce"},
+                                    {"value": "20698", "label": "Sylvia Summaria"},
                                     {"value": "10592", "label": "Ulysse Hottier"},
                                     {"value": "125",   "label": "Xavier Lespine"},
                                 ],
                             },
+                        ],
+                    },
+                    {
+                        "id":     "csv_table",
+                        "type":   "csv_table_import",
+                        "label":  "Champs dynamiques (1 valeur par ID) — import CSV manuel",
+                        "fields": [
+                            {"id": "raison_sociale", "label": "Raison Sociale",                "validate": {"type": "text"}},
+                            {"id": "nom_commercial", "label": "Nom Commercial",                "validate": {"type": "text"}},
+                            {"id": "siret",          "label": "SIRET",                         "validate": {"type": "regex", "pattern": "^\\d{14}$",                 "message": "14 chiffres"}},
+                            {"id": "vat_number",     "label": "N° TVA intracommunautaire",     "validate": {"type": "regex", "pattern": "^[A-Za-z]{2}[A-Za-z0-9]{2,13}$", "message": "ex: FR12345678901"}},
+                            {"id": "adresse",        "label": "Adresse (siège social)",        "validate": {"type": "text"}},
+                            {"id": "code_postal",    "label": "Code Postal",                   "validate": {"type": "regex", "pattern": "^[0-9A-Za-z\\- ]{2,10}$",  "message": "2 à 10 caractères"}},
+                            {"id": "ville",          "label": "Ville",                         "validate": {"type": "text"}},
+                            {"id": "pays",           "label": "Pays",                          "validate": {"type": "text"}},
+                            {"id": "contact_email",  "label": "Contact Email",                 "validate": {"type": "email"}},
+                            {"id": "naf_code",       "label": "Code NAF",                      "validate": {"type": "regex", "pattern": "^[0-9]{4}[A-Za-z]$",       "message": "ex: 6201Z (4 chiffres + 1 lettre)"}},
+                            {"id": "mcc_code",       "label": "Code MCC",                      "validate": {"type": "regex", "pattern": "^\\d{4}$",                 "message": "4 chiffres"}},
                         ],
                     },
                 ],
@@ -526,9 +559,19 @@ BOTS = [
                 "outputs":     ["results/results_payment_history_XXXXXX.csv"],
                 "params":      [],
             },
+            {
+                "file":        "unpaid_invoices_checker.py",
+                "name":        "CheckUnpaidInvoicesBot",
+                "section":     "secondaire",
+                "subtitle":    "Cumuler le montant des factures impayées sur la fiche comptabilité",
+                "description": "Pour chaque company_ref du CSV, ouvre la page Comptabilité et fait le cumul des montants dont le statut est 'À payer' (toutes les pages prises en compte).",
+                "inputs":      ["input/channel_accounts.csv (colonne : company_ref)", "session.json"],
+                "outputs":     ["results/results_unpaid_invoices_XXXXXX.csv"],
+                "params":      [],
+            },
         ],
         "session_check":   {"url": "https://admin.payplug.com/admin/companies", "login_patterns": ["login"], "body_patterns": ['name="password"', 'name="email"']},
-        "results_globs":   ["results/results_*.csv", "results/company_refs_*.csv", "results/raison_sociale_*.csv", "results/siret_*.csv", "results/nom_commercial_*.csv", "results/user_owner_email_*.csv", "results/contact_email_*.csv", "results/vat_number_*.csv", "results/adresse_*.csv", "results/code_postal_*.csv", "results/ville_*.csv", "results/pays_*.csv", "results/montant_*.csv", "results/naf_code_*.csv", "results/results_scrapbot_multi_*.csv", "results/results_channel_*.csv", "results/results_features_*.csv", "results/results_realm_users_*.csv", "results/results_realm_owners_*.csv", "results/solvimon_virement_*.csv", "results/results_payment_history_*.csv", "results/results_advance_config_*.csv", "results/results_custom_pricing_*.csv"],
+        "results_globs":   ["results/results_*.csv", "results/company_refs_*.csv", "results/raison_sociale_*.csv", "results/siret_*.csv", "results/nom_commercial_*.csv", "results/user_owner_email_*.csv", "results/contact_email_*.csv", "results/vat_number_*.csv", "results/adresse_*.csv", "results/code_postal_*.csv", "results/ville_*.csv", "results/pays_*.csv", "results/montant_*.csv", "results/naf_code_*.csv", "results/mcc_code_*.csv", "results/kyc_status_*.csv", "results/organisation_id_*.csv", "results/results_scrapbot_multi_*.csv", "results/results_channel_*.csv", "results/results_features_*.csv", "results/results_realm_users_*.csv", "results/results_realm_owners_*.csv", "results/solvimon_virement_*.csv", "results/results_payment_history_*.csv", "results/results_advance_config_*.csv", "results/results_custom_pricing_*.csv", "results/results_unpaid_invoices_*.csv", "results/rib_titulaire_*.csv", "results/rib_iban_*.csv", "results/rib_bic_*.csv"],
         "editable_csvs":   [
             {"file": "input/data.csv",                 "label": "Data.csv",                 "format": "id, url",            "color": "#3b82f6"},
             {"file": "input/channel_accounts.csv",     "label": "Channel accounts.csv",     "format": "id, company_ref",    "color": "#a855f7"},
@@ -831,8 +874,10 @@ BOTS = [
                 "file":        "keygen.py",
                 "name":        "Générer les Clés API",
                 "description": "Switch compte → génère clé OAuth2 → JWT → company_ref.",
+                "warning":     "Mode Live : reconnexion manuelle systématique dans Chromium — confirme une fois connecté via le bouton Oui/Non.",
                 "inputs":      ["keygen_accounts.csv (company_ref, account_name, key_name)", "session.json"],
                 "outputs":     ["results/results_payplug_XXXXXX.csv"],
+                "interactive": True,
                 "params": [
                     {
                         "id":      "key_type",
@@ -860,8 +905,10 @@ BOTS = [
                 "file":        "notification_updater.py",
                 "name":        "Activer/Désactiver les notifications",
                 "description": "Switch compte → active ou désactive les notifications email sélectionnées.",
+                "warning":     "Mode Live : reconnexion manuelle systématique dans Chromium — confirme une fois connecté via le bouton Oui/Non.",
                 "inputs":      ["input/bank_transfer_accounts.csv (company_ref, account_name)", "session.json"],
                 "outputs":     ["results/results_notifications_XXXXXX.csv"],
+                "interactive": True,
                 "params": [
                     {
                         "id":      "action",
@@ -892,8 +939,10 @@ BOTS = [
                 "file":        "bank_transfer_checker.py",
                 "name":        "Vérifier / Activer les Virements",
                 "description": "Vérifie l'état des virements automatiques et les active si inactifs.",
+                "warning":     "Mode Live : reconnexion manuelle systématique dans Chromium — confirme une fois connecté via le bouton Oui/Non.",
                 "inputs":      ["bank_transfer_accounts.csv (company_ref, account_name)", "session.json"],
                 "outputs":     ["results/results_bank_transfer_XXXXXX.csv"],
+                "interactive": True,
                 "params":      [],
             },
         ],
@@ -905,7 +954,415 @@ BOTS = [
         ],
         "test_mode_script": "keygen.py",
     },
+    {
+        "id":          "solvimon_portail",
+        "name":        "Solvimon Portail",
+        "subtitle":    "Portail client (desk.solvimon.com)",
+        "description": "Automatisation du portail client Solvimon — connexion SSO Okta pour l'instant, actions à venir par-dessus.",
+        "color":       "info",
+        "icon":        "bi-building-lock",
+        # Deux sessions distinctes nécessaires : Admin PayPlug (pour le scraping des
+        # fiches) et Solvimon Portail (pour la création des customers). Chacune garde
+        # sa propre session.json et reste active tant qu'elle reste valide — pas besoin
+        # de redémarrer l'autre à chaque fois.
+        "sessions": [
+            {"bot_id": "admin_payplug",    "label": "Admin PayPlug"},
+            {"bot_id": "solvimon_portail", "label": "Solvimon"},
+        ],
+        "scripts": [
+            {
+                "file":        "login.py",
+                "name":        "Sauvegarder la session",
+                "description": "Connexion unique au portail via SSO Okta (y compris la MFA) — sauvegarde la session dans session.json, réutilisée tant qu'elle reste active.",
+                "warning":     "Connexion manuelle dans Chromium : le script clique automatiquement sur « Sign in with SSO » et pré-remplit l'e-mail si fourni, mais le mot de passe Okta et la MFA se complètent à la main.",
+                "inputs":      [],
+                "outputs":     ["session.json"],
+                "interactive": True,
+                "params": [
+                    {
+                        "id":          "email",
+                        "type":        "text",
+                        "label":       "E-mail (pré-rempli automatiquement sur l'écran Okta — optionnel)",
+                        "placeholder": "ex: prenom.nom@payplug.com",
+                    },
+                ],
+            },
+            {
+                "file":        "sandbox_login.py",
+                "name":        "Sauvegarder la session Sandbox",
+                "section":     "secondaire",
+                "subtitle":    "Se connecter une fois en Sandbox (Okta) sur test.desk.solvimon.com",
+                "description": "Connexion unique à test.desk.solvimon.com (SSO Okta, y compris la MFA) — sauvegarde la session dans sandbox_session.json, réutilisée tant qu'elle reste active.",
+                "warning":     "Connexion manuelle dans Chromium : le script clique automatiquement sur « Sign in with SSO » et pré-remplit l'e-mail si fourni, mais le mot de passe Okta et la MFA se complètent à la main.",
+                "inputs":      [],
+                "outputs":     ["sandbox_session.json"],
+                "interactive": True,
+                "params": [
+                    {
+                        "id":          "email",
+                        "type":        "text",
+                        "label":       "E-mail (pré-rempli automatiquement sur l'écran Okta — optionnel)",
+                        "placeholder": "ex: prenom.nom@payplug.com",
+                    },
+                ],
+            },
+            {
+                "file":        "create_customers.py",
+                "name":        "Créer les Customers",
+                "section":     "principale",
+                "subtitle":    "Scrape une fiche admin puis crée le Customer dans Solvimon",
+                "description": "Pour chaque ID du CSV : scrape la fiche admin.payplug.com (Raison Sociale, Nom Commercial, Company Ref, User Owner Email, Adresse, SIRET, TVA, Pays — mêmes champs que ScrapBot) puis remplit et soumet le formulaire « Add customer » du portail Solvimon avec ces informations.",
+                "warning":     "Nécessite les deux sessions déjà sauvegardées : Admin PayPlug (admin_payplug/session.json) et Solvimon Portail (session.json, SSO Okta).",
+                "inputs":      ["input/data.csv (colonne : id)", "admin_payplug/session.json", "session.json (Solvimon — SSO Okta)"],
+                "outputs":     ["results/results_create_customers_XXXXXX.csv"],
+                "params": [
+                    {
+                        "id":      "dry_run",
+                        "type":    "radio",
+                        "label":   "Mode DRY_RUN (brouillon « Save as draft », sans activation réelle)",
+                        "default": "no",
+                        "options": [
+                            {"value": "no",  "label": "Non — création réelle (activation)"},
+                            {"value": "yes", "label": "Oui — brouillon uniquement"},
+                        ],
+                    },
+                ],
+            },
+            {
+                "file":        "create_subscriptions.py",
+                "name":        "Créer les Subscriptions",
+                "section":     "principale",
+                "subtitle":    "Initialise une subscription Advance IC++ et personnalise son pricing",
+                "description": "Pour chaque customer_id : ouvre sa fiche Solvimon, clique sur « Add new subscription », renseigne la Start Date (J+1) et le pricing « ADVANCE-IC++ », clique sur « Create schedules », puis personnalise le pricing variable (%) et les frais fixes (€) renseignés ci-dessous, via leurs panels « Customize pricing » respectifs — laisser vide pour ne pas y toucher. D'autres lignes personnalisables pourront être ajoutées plus tard.",
+                "warning":     "Nécessite la session Solvimon active (bot Solvimon Portail → Session, SSO Okta).",
+                "inputs":      ["Résultats récents de 'Créer les Customers' OU customers.csv (colonnes : id, customer_id)", "session.json (Solvimon — SSO Okta)"],
+                "outputs":     ["results/results_create_subscriptions_XXXXXX.csv"],
+                "params": [
+                    {
+                        "id":      "input_source",
+                        "type":    "radio",
+                        "label":   "Source des customers",
+                        "default": "create_customers_output",
+                        "options": [
+                            {"value": "create_customers_output", "label": "Résultats récents — Créer les Customers"},
+                            {"value": "csv_file",                "label": "customers.csv (manuel)"},
+                        ],
+                    },
+                    {
+                        "id":      "create_customers_file",
+                        "type":    "dynamic_select",
+                        "label":   "Fichier de résultats à utiliser",
+                        "api":     "/api/create_customers_files/solvimon_portail",
+                        "show_if": {"param": "input_source", "value": "create_customers_output"},
+                    },
+                    {
+                        "id":    "fee_table",
+                        "type":  "fee_table",
+                        "label": "Pricing à personnaliser (laisser vide pour ne pas toucher)",
+                        "sections": [
+                            {
+                                "title": "Processing & Acquisition",
+                                "rows": [
+                                    {"label": "Variable fees", "group": True},
+                                    {"field": "bp_processing_variable",        "label": "Pricing",                                    "unit": "%", "indent": 1},
+                                    {"field": "ecommerce_acquisition_capture", "label": "Ecommerce Acquisition - capture",            "unit": "%", "indent": 1},
+                                    {"field": "proximity_acquisition_capture", "label": "Proximity Acquisition - capture",            "unit": "%", "indent": 1},
+                                    {"label": "Fixed fees", "group": True},
+                                    {"field": "bp_processing_fixed",           "label": "Pricing",                                    "unit": "%", "indent": 1},
+                                    {"label": "Ecommerce Processing", "group": True, "indent": 1},
+                                    {"field": "ff_ecommerce_autorisation",       "label": "Ecommerce Processing - autorisation",        "unit": "€", "indent": 2},
+                                    {"field": "ff_ecommerce_capture_markup",     "label": "Ecommerce Processing - capture mark-up",     "unit": "€", "indent": 2},
+                                    {"field": "ff_ecommerce_payment_failed",     "label": "Ecommerce Processing - payment failed",      "unit": "€", "indent": 2},
+                                    {"field": "ff_ecommerce_payment_successful", "label": "Ecommerce Processing - payment successful",  "unit": "€", "indent": 2},
+                                    {"label": "Proximity Processing", "group": True, "indent": 1},
+                                    {"field": "ff_proximity_autorisation",       "label": "Proximity Processing - autorisation",        "unit": "€", "indent": 2},
+                                    {"field": "ff_proximity_capture_markup",     "label": "Proximity Processing - capture mark-up",     "unit": "€", "indent": 2},
+                                    {"field": "ff_proximity_payment_failed",     "label": "Proximity Processing - payment failed",      "unit": "€", "indent": 2},
+                                    {"field": "ff_proximity_payment_successful", "label": "Proximity Processing - payment successful",  "unit": "€", "indent": 2},
+                                ],
+                            },
+                            {
+                                "title": "Refund & credit",
+                                "rows": [
+                                    {"label": "Variable fees", "group": True},
+                                    {"field": "bp_refund_variable", "label": "Pricing",         "unit": "%", "indent": 1},
+                                    {"label": "Fixed fees", "group": True},
+                                    {"field": "bp_refund_fixed",    "label": "Pricing",         "unit": "%", "indent": 1},
+                                    {"field": "ff_refund_credit",   "label": "Refund & Credit", "unit": "€", "indent": 1},
+                                ],
+                            },
+                        ],
+                    },
+                ],
+            },
+            {
+                "file":        "scrape_subscriptions.py",
+                "name":        "Scraper les Subs à Void",
+                "section":     "principale",
+                "subtitle":    "Retrouve les subscriptions (ppsu_xxxx) de chaque customer par company_ref",
+                "description": "Pour chaque company_ref du CSV : recherche le customer dans la liste Solvimon, ouvre sa fiche puis repère l'ID (ppsu_xxxx) de chacune de ses subscriptions — une ligne de résultat par sub trouvée. Première étape du processus de « Void » (identifier les subs avant de les void).",
+                "warning":     "Nécessite la session Solvimon active pour l'environnement choisi (bot Solvimon Portail → Session, ou Sauvegarder la session Sandbox).",
+                "inputs":      ["input/subscriptions_to_void.csv (colonne : company_ref)", "session.json (Prod) ou sandbox_session.json (Sandbox)"],
+                "outputs":     ["results/results_scrape_subscriptions_XXXXXX.csv"],
+                "params": [
+                    {
+                        "id":      "environment",
+                        "type":    "radio",
+                        "label":   "Environnement",
+                        "default": "prod",
+                        "options": [
+                            {"value": "prod",    "label": "Production — desk.solvimon.com"},
+                            {"value": "sandbox", "label": "Sandbox — test.desk.solvimon.com"},
+                        ],
+                    },
+                ],
+            },
+            {
+                "file":        "void_subscription.py",
+                "name":        "Void des Subs",
+                "section":     "principale",
+                "subtitle":    "Change le statut d'une ou plusieurs subscriptions sur Void",
+                "description": "Pour chaque sub_id (ppsu_xxxx) : ouvre sa fiche, clique sur le menu d'actions (•••) → « Void » (section Change Status), puis confirme « Change status to Void ». Les sub_id peuvent provenir des résultats récents de « Scraper les Subs à Void » ou d'un CSV manuel.",
+                "warning":     "Action IRRÉVERSIBLE (void les factures open/on-hold/draft liées) — par défaut le script tourne en simulation (vérifie juste que l'option 'Void' est disponible) ; il faut explicitement activer la confirmation ci-dessous pour voider réellement. Nécessite la session Solvimon active pour l'environnement choisi.",
+                "inputs":      ["Résultats récents de 'Scraper les Subs à Void' OU input/sub_ids_to_void.csv (colonne : sub_id)", "session.json (Prod) ou sandbox_session.json (Sandbox)"],
+                "outputs":     ["results/results_void_subscription_XXXXXX.csv"],
+                "params": [
+                    {
+                        "id":      "environment",
+                        "type":    "radio",
+                        "label":   "Environnement",
+                        "default": "prod",
+                        "options": [
+                            {"value": "prod",    "label": "Production — desk.solvimon.com"},
+                            {"value": "sandbox", "label": "Sandbox — test.desk.solvimon.com"},
+                        ],
+                    },
+                    {
+                        "id":      "confirm_void",
+                        "type":    "radio",
+                        "label":   "Confirmation",
+                        "default": "no",
+                        "options": [
+                            {"value": "no",  "label": "Non — simulation seulement (vérifie l'option 'Void', aucune action réelle)"},
+                            {"value": "yes", "label": "Oui — voider réellement ces subscriptions (irréversible)"},
+                        ],
+                    },
+                    {
+                        "id":      "input_source",
+                        "type":    "radio",
+                        "label":   "Source des sub_id",
+                        "default": "scrape_output",
+                        "options": [
+                            {"value": "scrape_output", "label": "Résultats récents — Scraper les Subs à Void"},
+                            {"value": "csv_file",      "label": "sub_ids_to_void.csv (manuel)"},
+                        ],
+                    },
+                    {
+                        "id":      "scrape_file",
+                        "type":    "dynamic_select",
+                        "label":   "Fichier de résultats à utiliser",
+                        "api":     "/api/scrape_subscriptions_files/solvimon_portail",
+                        "show_if": {"param": "input_source", "value": "scrape_output"},
+                    },
+                ],
+            },
+            {
+                "file":        "duplicate_subscription.py",
+                "name":        "Dupliquer une Sub",
+                "section":     "principale",
+                "subtitle":    "Duplique une subscription de référence vers plusieurs clients",
+                "description": "Pour chaque company_ref du CSV : ouvre la subscription de référence (ppsu_xxxx), clique sur le menu d'actions → « Duplicate » et confirme (crée un brouillon, copie exacte — schedules, discounts, commitments, overwrites inclus), réassigne le Customer du brouillon au company_ref en cours via « Edit subscription details », puis clique « Activate subscription ».",
+                "warning":     "Nécessite la session Solvimon active pour l'environnement choisi (bot Solvimon Portail → Session, ou Sauvegarder la session Sandbox).",
+                "inputs":      ["input/duplicate_subs.csv (colonne : company_ref)", "session.json (Prod) ou sandbox_session.json (Sandbox)"],
+                "outputs":     ["results/results_duplicate_subscription_XXXXXX.csv"],
+                "params": [
+                    {
+                        "id":      "environment",
+                        "type":    "radio",
+                        "label":   "Environnement",
+                        "default": "prod",
+                        "options": [
+                            {"value": "prod",    "label": "Production — desk.solvimon.com"},
+                            {"value": "sandbox", "label": "Sandbox — test.desk.solvimon.com"},
+                        ],
+                    },
+                    {
+                        "id":          "sub_id",
+                        "type":        "text",
+                        "label":       "Sub de référence à dupliquer",
+                        "placeholder": "ex: ppsu_NwDwkt0vC0cFCtCHQf17",
+                    },
+                    {
+                        "id":          "start_date",
+                        "type":        "text",
+                        "label":       "Nouvelle Start Date (optionnel — laisser vide pour ne pas modifier)",
+                        "placeholder": "JJ/MM/AAAA, ex: 01/12/2026",
+                    },
+                    {
+                        "id":      "activate",
+                        "type":    "radio",
+                        "label":   "Activer la subscription à la fin",
+                        "default": "yes",
+                        "options": [
+                            {"value": "yes", "label": "Oui — activer (comportement normal)"},
+                            {"value": "no",  "label": "Non — s'arrêter après la modification de la date (brouillon, auto-save)"},
+                        ],
+                    },
+                ],
+            },
+        ],
+        "session_check":    {"url": "https://desk.solvimon.com/", "login_patterns": ["/sso", "okta", "login"], "body_patterns": ["sign in with sso"]},
+        "results_globs":    ["results/results_create_customers_*.csv", "results/results_create_subscriptions_*.csv", "results/results_duplicate_subscription_*.csv", "results/results_scrape_subscriptions_*.csv", "results/results_void_subscription_*.csv"],
+        "editable_csvs":    [
+            {"file": "input/data.csv",                     "label": "Data.csv (IDs admin)",          "format": "id",            "color": "#a78bfa"},
+            {"file": "customers.csv",                       "label": "Customers.csv (subscriptions)", "format": "id, customer_id", "color": "#10b981"},
+            {"file": "input/duplicate_subs.csv",            "label": "Duplicate subs.csv (clients)",  "format": "company_ref",   "color": "#06b6d4"},
+            {"file": "input/subscriptions_to_void.csv",     "label": "Subscriptions to void.csv",     "format": "company_ref",   "color": "#f43f5e"},
+            {"file": "input/sub_ids_to_void.csv",           "label": "Sub ids to void.csv",           "format": "sub_id",        "color": "#dc2626"},
+        ],
+        "test_mode_script": "create_customers.py",
+    },
 ]
+
+# ── Suivi d'usage (KPI) ──────────────────────────────────────────────────────
+# Source unique : logs/runs.jsonl (append-only, hors git). Un évènement
+# "start"/"end" par run réellement lancé depuis ce dashboard (voir run_script
+# plus bas), complété une seule fois au démarrage par un évènement "backfill"
+# par fichier de résultat historique déjà présent sur disque — seulement pour
+# les scripts qui écrivent un CSV horodaté. Les scripts qui ne font que
+# sauvegarder une session (login.py, sandbox_login.py, inspect_subscription.py)
+# n'ont aucune trace avant la mise en place de ce suivi : 0 historique, comptés
+# seulement à partir de maintenant.
+LOGS_DIR = BASE_DIR / "logs"
+RUNS_LOG = LOGS_DIR / "runs.jsonl"
+
+# (bot_id, script) → préfixes littéraux des fichiers de résultats qu'il écrit
+# (results/<préfixe><YYYYMMDD>_<HHMMSS>.csv) — sert uniquement au backfill de
+# l'historique ; les nouveaux runs sont comptés directement via /api/run.
+SCRIPT_RESULT_PREFIXES = {
+    ("admin_payplug", "company_status_updater.py"): ["results_company_status_"],
+    ("admin_payplug", "scrapbot.py"): [
+        "company_refs_", "raison_sociale_", "siret_", "nom_commercial_",
+        "user_owner_email_", "contact_email_", "vat_number_", "adresse_",
+        "code_postal_", "ville_", "pays_", "montant_", "naf_code_", "mcc_code_", "kyc_status_",
+        "organisation_id_",
+        "rib_titulaire_", "rib_iban_", "rib_bic_",
+        "results_scrapbot_multi_",
+    ],
+    ("admin_payplug", "feature_flag_updater.py"):      ["results_feature_flags_"],
+    ("admin_payplug", "admin_field_updater.py"):       ["results_"],
+    ("admin_payplug", "feature_adder.py"):             ["results_features_"],
+    ("admin_payplug", "advance_config_bot.py"):        ["results_advance_config_"],
+    ("admin_payplug", "custom_pricing_bot.py"):        ["results_custom_pricing_"],
+    ("admin_payplug", "apple_pay_bot.py"):             ["results_apple_pay_"],
+    ("admin_payplug", "channel_creator.py"):           ["results_channel_"],
+    ("admin_payplug", "channel_scrapper_bot.py"):      ["results_channel_scrapper_"],
+    ("admin_payplug", "realm_user_adder.py"):          ["results_realm_users_"],
+    ("admin_payplug", "realm_owner_setter.py"):        ["results_realm_owners_"],
+    ("admin_payplug", "bank_transfer_whitelister.py"): ["results_whitelist_"],
+    ("admin_payplug", "solvimon_virement_checker.py"): ["solvimon_virement_"],
+    ("admin_payplug", "payment_history_checker.py"):   ["results_payment_history_"],
+    ("admin_payplug", "unpaid_invoices_checker.py"):   ["results_unpaid_invoices_"],
+    ("solvimon_api", "create_customers.py"):            ["results_create_customers_"],
+    ("solvimon_api", "solvimon_bulk_subscriptions.py"): ["results_solvimon_"],
+    ("cockpit_payplug", "cockpit_mid_updater.py"):       ["results_mid_siret_", "results_mid_updater_"],
+    ("cockpit_payplug", "cockpit_identifier.py"):        ["results_cockpit_"],
+    ("cockpit_payplug", "check_additional_fees_bot.py"): ["results_additional_fees_"],
+    ("cockpit_payplug", "financial_advance_bot.py"):     ["results_financial_advance_"],
+    ("cockpit_payplug", "check_financial_bot.py"):       ["results_check_financial_"],
+    ("portal_payplug", "keygen.py"):               ["results_payplug_"],
+    ("portal_payplug", "notification_updater.py"): ["results_notifications_"],
+    ("portal_payplug", "bank_transfer_checker.py"): ["results_bank_transfer_"],
+    ("solvimon_portail", "scrape_subscriptions.py"):    ["results_scrape_subscriptions_"],
+    ("solvimon_portail", "create_customers.py"):       ["results_create_customers_"],
+    ("solvimon_portail", "create_subscriptions.py"):   ["results_create_subscriptions_"],
+    ("solvimon_portail", "duplicate_subscription.py"): ["results_duplicate_subscription_"],
+    ("solvimon_portail", "void_subscription.py"):      ["results_void_subscription_"],
+}
+
+_TS_RE = re.compile(r"^(?P<prefix>.*?)(?P<ts>\d{8}_\d{6})\.csv$")
+
+
+def _log_run_event(bot_id: str, script: str, job_id: str, event: str, **extra) -> None:
+    try:
+        LOGS_DIR.mkdir(exist_ok=True)
+        row = {"ts": datetime.now().isoformat(timespec="seconds"),
+               "bot_id": bot_id, "script": script, "job_id": job_id, "event": event}
+        row.update(extra)
+        with open(RUNS_LOG, "a", encoding="utf-8") as f:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    except Exception:
+        pass  # le tracking ne doit jamais faire planter un run
+
+
+def backfill_usage_history() -> None:
+    """Rejoue les résultats déjà présents sur disque dans runs.jsonl — une seule
+    fois par fichier (idempotent, via le champ "file")."""
+    already = set()
+    if RUNS_LOG.exists():
+        try:
+            with open(RUNS_LOG, encoding="utf-8") as f:
+                for line in f:
+                    try:
+                        row = json.loads(line)
+                    except Exception:
+                        continue
+                    if row.get("event") == "backfill" and row.get("file"):
+                        already.add(row["file"])
+        except Exception:
+            return
+
+    new_rows = []
+    for (bot_id, script), prefixes in SCRIPT_RESULT_PREFIXES.items():
+        results_dir = BASE_DIR / bot_id / "results"
+        if not results_dir.is_dir():
+            continue
+        for path in results_dir.glob("*.csv"):
+            rel = f"{bot_id}/results/{path.name}"
+            if rel in already:
+                continue
+            m = _TS_RE.match(path.name)
+            if not m or m.group("prefix") not in prefixes:
+                continue
+            try:
+                ts = datetime.strptime(m.group("ts"), "%Y%m%d_%H%M%S")
+            except ValueError:
+                continue
+            new_rows.append({
+                "ts": ts.isoformat(timespec="seconds"),
+                "bot_id": bot_id, "script": script, "job_id": None,
+                "event": "backfill", "file": rel,
+            })
+
+    if not new_rows:
+        return
+    try:
+        LOGS_DIR.mkdir(exist_ok=True)
+        with open(RUNS_LOG, "a", encoding="utf-8") as f:
+            for row in sorted(new_rows, key=lambda r: r["ts"]):
+                f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
+
+
+MANUAL_ESTIMATES_FILE = LOGS_DIR / "manual_estimates.json"
+
+
+def _load_manual_estimates() -> dict:
+    try:
+        with open(MANUAL_ESTIMATES_FILE, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def _save_manual_estimates(data: dict) -> None:
+    LOGS_DIR.mkdir(exist_ok=True)
+    with open(MANUAL_ESTIMATES_FILE, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+
+
+backfill_usage_history()
 
 running_jobs: dict = {}
 
@@ -929,6 +1386,9 @@ def run_script():
 
     stdin_input = data.get("stdin_input", "")
     running_jobs[job_id] = {"lines": [], "done": False, "rc": None, "proc": None}
+
+    _log_run_event(bot_id, script, job_id, "start")
+    started_at = time.time()
 
     def worker():
         try:
@@ -965,6 +1425,11 @@ def run_script():
                     proc.stdin.close()
             except Exception:
                 pass
+            _log_run_event(
+                bot_id, script, job_id, "end",
+                rc=running_jobs[job_id].get("rc"),
+                duration_s=round(time.time() - started_at, 1),
+            )
 
     threading.Thread(target=worker, daemon=True).start()
     return jsonify({"job_id": job_id})
@@ -1176,6 +1641,21 @@ def get_create_customers_files(bot_id):
     return jsonify(result)
 
 
+@app.route("/api/scrape_subscriptions_files/<bot_id>")
+def get_scrape_subscriptions_files(bot_id):
+    bot_path = BASE_DIR / bot_id
+    files    = sorted(glob(str(bot_path / "results" / "results_scrape_subscriptions_*.csv")), reverse=True)
+    result   = []
+    for f in files:
+        try:
+            with open(f, encoding="utf-8") as fp:
+                count = sum(1 for _ in fp) - 1  # minus header
+        except Exception:
+            count = -1
+        result.append({"name": Path(f).name, "count": max(count, 0)})
+    return jsonify(result)
+
+
 @app.route("/api/results/<bot_id>")
 def get_results(bot_id):
     bot = next((b for b in BOTS if b["id"] == bot_id), None)
@@ -1202,6 +1682,114 @@ def get_results(bot_id):
             pass
 
     return jsonify(result)
+
+
+@app.route("/api/usage")
+def get_usage():
+    """Agrège logs/runs.jsonl (évènements "start"/"end" des runs réels +
+    "backfill" pour l'historique déjà présent sur disque) en KPI par script :
+    nombre de runs, succès/erreurs, 1er/dernier run, temps manuel estimé si
+    renseigné (voir /api/usage/estimate). Les scripts sans sortie fichier
+    (login.py, etc.) apparaissent à 0 tant qu'ils n'ont pas encore tourné depuis
+    la mise en place de ce suivi — il n'y a pas d'historique à reprendre pour eux."""
+    estimates = _load_manual_estimates()
+    stats: dict = {}
+    weekly: dict = {}
+
+    if RUNS_LOG.exists():
+        with open(RUNS_LOG, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    row = json.loads(line)
+                except Exception:
+                    continue
+                bot_id, script, event = row.get("bot_id"), row.get("script"), row.get("event")
+                if not bot_id or not script:
+                    continue
+                entry = stats.setdefault(
+                    (bot_id, script),
+                    {"runs": 0, "success": 0, "error": 0, "first_ts": None, "last_ts": None},
+                )
+                if event in ("start", "backfill"):
+                    entry["runs"] += 1
+                    ts = row.get("ts")
+                    if ts:
+                        if not entry["first_ts"] or ts < entry["first_ts"]:
+                            entry["first_ts"] = ts
+                        if not entry["last_ts"] or ts > entry["last_ts"]:
+                            entry["last_ts"] = ts
+                        try:
+                            wk = datetime.fromisoformat(ts).strftime("%G-W%V")
+                            weekly[wk] = weekly.get(wk, 0) + 1
+                        except Exception:
+                            pass
+                elif event == "end":
+                    rc = row.get("rc")
+                    if rc == 0:
+                        entry["success"] += 1
+                    elif rc is not None:
+                        entry["error"] += 1
+
+    result_bots  = []
+    grand_total  = 0
+    for bot in BOTS:
+        scripts_out = []
+        bot_total   = 0
+        for s in bot.get("scripts", []):
+            st = stats.get((bot["id"], s["file"]),
+                            {"runs": 0, "success": 0, "error": 0, "first_ts": None, "last_ts": None})
+            manual_minutes = estimates.get(f'{bot["id"]}::{s["file"]}')
+            scripts_out.append({
+                "file":           s["file"],
+                "name":           s["name"],
+                "runs":           st["runs"],
+                "success":        st["success"],
+                "error":          st["error"],
+                "first_run":      st["first_ts"],
+                "last_run":       st["last_ts"],
+                "manual_minutes": manual_minutes,
+                "minutes_saved":  (manual_minutes * st["runs"]) if manual_minutes else None,
+            })
+            bot_total += st["runs"]
+        scripts_out.sort(key=lambda s: s["runs"], reverse=True)
+        result_bots.append({
+            "bot_id": bot["id"], "bot_name": bot["name"],
+            "total_runs": bot_total, "scripts": scripts_out,
+        })
+        grand_total += bot_total
+
+    weeks_sorted = sorted(weekly.items())[-12:]
+
+    return jsonify({
+        "grand_total": grand_total,
+        "bots":        result_bots,
+        "timeseries":  [{"week": w, "count": c} for w, c in weeks_sorted],
+    })
+
+
+@app.route("/api/usage/estimate", methods=["POST"])
+def set_usage_estimate():
+    """Enregistre une estimation (minutes/run) pour calculer un temps économisé —
+    saisie manuelle par l'utilisateur, jamais devinée automatiquement."""
+    data   = request.json or {}
+    bot_id = data.get("bot_id")
+    script = data.get("script")
+    if not bot_id or not script:
+        return jsonify({"ok": False, "error": "bot_id/script requis"}), 400
+
+    estimates = _load_manual_estimates()
+    key = f"{bot_id}::{script}"
+    minutes = data.get("minutes")
+    if minutes in (None, ""):
+        estimates.pop(key, None)
+    else:
+        try:
+            estimates[key] = float(minutes)
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "error": "minutes invalide"}), 400
+
+    _save_manual_estimates(estimates)
+    return jsonify({"ok": True})
 
 
 if __name__ == "__main__":

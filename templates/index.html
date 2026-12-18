@@ -16,7 +16,12 @@
     <i class="bi bi-robot text-white fs-5"></i>
     <span class="fw-bold text-white">Bot Dashboard</span>
   </div>
-  <span class="text-secondary small" id="clock" style="font-variant-numeric: tabular-nums;"></span>
+  <div class="d-flex align-items-center gap-3">
+    <button class="navbar-link-btn" id="usageNavBtn" onclick="openUsage()">
+      <i class="bi bi-bar-chart-line me-1"></i>Statistiques d'usage
+    </button>
+    <span class="text-secondary small" id="clock" style="font-variant-numeric: tabular-nums;"></span>
+  </div>
 </nav>
 
 <!-- ── VIEW : Liste des bots ──────────────────────────────────────────────── -->
@@ -72,6 +77,48 @@
       </div>
       <div class="panel-body" id="detail-csvs"></div>
     </div>
+
+  </div>
+</div>
+
+<!-- ── VIEW : Statistiques d'usage ─────────────────────────────────────────── -->
+<div id="view-usage">
+
+  <div id="usage-header">
+    <button id="usage-back" onclick="closeUsage()">
+      <i class="bi bi-arrow-left"></i> Retour
+    </button>
+    <div id="usage-title-text">
+      <div class="name">Statistiques d'usage</div>
+      <div class="sub">Nombre de runs par script — historique repris depuis les fichiers de résultats + suivi en direct à partir de maintenant.</div>
+    </div>
+  </div>
+
+  <div class="usage-body">
+
+    <!-- Totaux -->
+    <div class="usage-kpi-row" id="usage-kpis"></div>
+
+    <!-- Tendance 12 dernières semaines -->
+    <div class="panel">
+      <div class="panel-header">
+        <span><i class="bi bi-graph-up me-2"></i>Tendance (12 dernières semaines)</span>
+      </div>
+      <div class="panel-body">
+        <div class="usage-weekly-chart" id="usage-weekly"></div>
+      </div>
+    </div>
+
+    <!-- Top scripts -->
+    <div class="panel">
+      <div class="panel-header">
+        <span><i class="bi bi-trophy me-2"></i>Scripts les plus utilisés (tous bots)</span>
+      </div>
+      <div class="panel-body" id="usage-top"></div>
+    </div>
+
+    <!-- Détail par bot -->
+    <div id="usage-bots"></div>
 
   </div>
 </div>
@@ -245,28 +292,41 @@
       slot.innerHTML = '';
     }
 
-    // Session slot
-    const loginScript = bot.scripts.find(s => s.file === 'login.py');
+    // Session slot — un bloc par session nécessaire. La plupart des bots n'en ont
+    // qu'une (la leur) ; certains (ex: Solvimon Portail, qui scrape Admin PayPlug)
+    // en déclarent plusieurs via bot.sessions, chacune pouvant pointer vers un
+    // autre bot_id (et donc son propre login.py / session_check / session.json).
+    const sessionEntries = (bot.sessions && bot.sessions.length)
+      ? bot.sessions
+      : [{ bot_id: bot.id, label: null }];
+
     const sessionSlot = document.getElementById('detail-session-slot');
-    sessionSlot.innerHTML = `
-      <span class="session-badge grey" id="session-badge-${bot.id}">
-        <span class="session-dot"></span>
-        <span class="session-text">…</span>
-      </span>
-      <button class="btn-session-refresh" onclick="checkSession('${bot.id}')" title="Vérifier la session">
-        <i class="bi bi-arrow-clockwise"></i>
-      </button>
-      ${loginScript ? `
-      <button class="btn-session"
-              data-bot-id="${bot.id}"
-              data-script-file="login.py"
-              data-script-name="${loginScript.name}"
-              ${loginScript.params ? `data-params="${JSON.stringify(loginScript.params).replace(/"/g, '&quot;')}"` : ''}
-              onclick="handleRun(this)">
-        <i class="bi bi-key-fill"></i> Session
-      </button>` : ''}
-    `;
-    checkSession(bot.id);
+    sessionSlot.innerHTML = sessionEntries.map(entry => {
+      const entryBot    = BOTS.find(b => b.id === entry.bot_id);
+      const loginScript = entryBot && entryBot.scripts.find(s => s.file === 'login.py');
+      return `
+      <span class="session-group">
+        ${entry.label ? `<span class="session-label">${entry.label}</span>` : ''}
+        <span class="session-badge grey" id="session-badge-${entry.bot_id}">
+          <span class="session-dot"></span>
+          <span class="session-text">…</span>
+        </span>
+        <button class="btn-session-refresh" onclick="checkSession('${entry.bot_id}')" title="Vérifier la session">
+          <i class="bi bi-arrow-clockwise"></i>
+        </button>
+        ${loginScript ? `
+        <button class="btn-session"
+                data-bot-id="${entry.bot_id}"
+                data-script-file="login.py"
+                data-script-name="${loginScript.name}"
+                ${loginScript.params ? `data-params="${JSON.stringify(loginScript.params).replace(/"/g, '&quot;')}"` : ''}
+                onclick="handleRun(this)">
+          <i class="bi bi-key-fill"></i> Session
+        </button>` : ''}
+      </span>`;
+    }).join('');
+
+    sessionEntries.forEach(entry => checkSession(entry.bot_id));
 
     // Scripts (login.py exclu — déplacé dans le header)
     const allCsvs = bot.editable_csvs || [];
@@ -388,6 +448,97 @@
     document.getElementById('view-detail').style.display = 'none';
     document.getElementById('view-list').style.display   = 'block';
     activeBotId = null;
+  }
+
+  // ── Statistiques d'usage ────────────────────────────────────────────────────
+  function openUsage() {
+    document.getElementById('view-list').style.display   = 'none';
+    document.getElementById('view-detail').style.display = 'none';
+    document.getElementById('view-usage').style.display  = 'block';
+    loadUsageData();
+  }
+  function closeUsage() {
+    document.getElementById('view-usage').style.display = 'none';
+    document.getElementById('view-list').style.display  = 'block';
+  }
+
+  function loadUsageData() {
+    document.getElementById('usage-kpis').innerHTML = '<div class="text-secondary small">Chargement…</div>';
+    fetch('/api/usage').then(r => r.json()).then(renderUsage);
+  }
+
+  function renderUsage(data) {
+    const allScripts = data.bots.flatMap(b => b.scripts.map(s => ({...s, bot_name: b.bot_name, bot_id: b.bot_id})));
+    const totalMinutesSaved = allScripts.reduce((sum, s) => sum + (s.minutes_saved || 0), 0);
+
+    let kpiHtml = `
+      <div class="usage-kpi"><div class="usage-kpi-value">${data.grand_total}</div><div class="usage-kpi-label">Runs au total</div></div>
+      <div class="usage-kpi"><div class="usage-kpi-value">${allScripts.length}</div><div class="usage-kpi-label">Scripts suivis</div></div>`;
+    if (totalMinutesSaved > 0) {
+      kpiHtml += `<div class="usage-kpi"><div class="usage-kpi-value">${(totalMinutesSaved / 60).toFixed(1)} h</div><div class="usage-kpi-label">Temps manuel estimé économisé</div></div>`;
+    }
+    document.getElementById('usage-kpis').innerHTML = kpiHtml;
+
+    const weekly   = data.timeseries || [];
+    const maxCount = Math.max(1, ...weekly.map(w => w.count));
+    document.getElementById('usage-weekly').innerHTML = weekly.length
+      ? weekly.map(w => `
+          <div class="usage-weekly-col" title="${w.week} : ${w.count} run(s)">
+            <div class="usage-weekly-bar" style="height:${Math.round(w.count / maxCount * 100)}%;"></div>
+            <div class="usage-weekly-label">${w.week.slice(5)}</div>
+          </div>`).join('')
+      : '<div class="text-secondary small">Pas encore de données.</div>';
+
+    const top     = [...allScripts].sort((a, b) => b.runs - a.runs).slice(0, 8);
+    const maxRuns = Math.max(1, ...top.map(s => s.runs));
+    document.getElementById('usage-top').innerHTML = top.map(s => `
+      <div class="usage-bar-row">
+        <div class="usage-bar-label">${s.name} <span class="usage-bar-sub">${s.bot_name}</span></div>
+        <div class="usage-bar-track"><div class="usage-bar-fill" style="width:${Math.round(s.runs / maxRuns * 100)}%;"></div></div>
+        <div class="usage-bar-count">${s.runs}</div>
+      </div>`).join('');
+
+    document.getElementById('usage-bots').innerHTML = data.bots.map(bot => `
+      <div class="panel usage-bot-panel">
+        <div class="panel-header">
+          <span><i class="bi bi-folder2 me-2"></i>${bot.bot_name}</span>
+          <span class="usage-bot-total">${bot.total_runs} run(s)</span>
+        </div>
+        <div class="panel-body" style="padding:0;">
+          <table class="usage-table">
+            <thead>
+              <tr>
+                <th>Script</th><th>Runs</th><th>Succès</th><th>Erreurs</th><th>Dernier run</th>
+                <th>Temps manuel / run (min)</th><th>Temps économisé</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${bot.scripts.map(s => `
+                <tr>
+                  <td>${s.name}<div class="usage-file">${s.file}</div></td>
+                  <td class="usage-num">${s.runs}</td>
+                  <td class="usage-num usage-ok">${s.success || ''}</td>
+                  <td class="usage-num usage-err">${s.error || ''}</td>
+                  <td class="usage-date">${s.last_run ? s.last_run.replace('T', ' ').slice(0, 16) : '—'}</td>
+                  <td>
+                    <input type="number" min="0" step="1" class="usage-minutes-input"
+                           value="${s.manual_minutes ?? ''}" placeholder="—"
+                           onchange="saveUsageEstimate('${bot.bot_id}', '${s.file}', this.value)">
+                  </td>
+                  <td class="usage-num">${s.minutes_saved ? Math.round(s.minutes_saved) + ' min' : '—'}</td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>`).join('');
+  }
+
+  function saveUsageEstimate(botId, script, minutes) {
+    fetch('/api/usage/estimate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bot_id: botId, script, minutes }),
+    }).then(() => loadUsageData());
   }
 
   // ── Test / Live toggle ─────────────────────────────────────────────────────
@@ -526,6 +677,7 @@
   function showParamsModal(botId, scriptFile, scriptName, params, afterRun) {
     pendingRun = { botId, scriptFile, scriptName, params, afterRun: afterRun || null };
     window.currentParams = params;
+    window.csvTableData  = {};
     document.getElementById('paramsScriptName').textContent = scriptName;
     document.getElementById('paramsScriptFile').textContent = scriptFile;
 
@@ -601,6 +753,26 @@
               </div>`;
           }
         });
+      } else if (p.type === 'fee_table') {
+        (p.sections || []).forEach(section => {
+          html += `<div class="fw-semibold mt-3 mb-1" style="font-size:.85rem; color:#e2e8f0; border-bottom:1px solid #334155; padding-bottom:4px;">${section.title}</div>`;
+          (section.rows || []).forEach(row => {
+            const indentPx = (typeof row.indent === 'number' ? row.indent : (row.indent ? 1 : 0)) * 16;
+            if (row.group) {
+              html += `<div class="fw-semibold mt-2 mb-1" style="font-size:.8rem; color:#cbd5e1; padding-left:${indentPx}px;">${row.label}</div>`;
+              return;
+            }
+            html += `
+              <div class="d-flex align-items-center justify-content-between mb-1" style="gap:10px; padding-left:${indentPx}px;">
+                <div style="font-size:.8rem; color:#94a3b8; flex:1; min-width:0;">${row.label}</div>
+                <div class="input-group input-group-sm" style="width:92px; flex-shrink:0;">
+                  <input type="text" class="form-control form-control-sm pricing-field" data-field="${row.field}"
+                         placeholder="0" autocomplete="off" style="background:#0f172a; color:#e2e8f0; border-color:#334155;">
+                  <span class="input-group-text" style="background:#1e293b; color:#64748b; border-color:#334155;">${row.unit}</span>
+                </div>
+              </div>`;
+          });
+        });
       } else if (p.type === 'field_selector') {
         (p.fields || []).forEach(f => {
           let fieldInput;
@@ -642,6 +814,29 @@
               ${fieldInput}
             </div>`;
         });
+      } else if (p.type === 'csv_table_import') {
+        html += `
+          <div class="mb-2" style="font-size:.82rem; color:#94a3b8;">
+            Coche les colonnes voulues, télécharge le modèle, remplis-le (1 ligne par ID), puis importe-le.
+            Une valeur laissée vide pour une ligne = ce champ n'est pas modifié pour cet ID.
+          </div>
+          <div class="d-flex flex-wrap gap-2 mb-3">
+            ${(p.fields || []).map(f => `
+              <div class="form-check" style="background:#0f172a; border:1px solid #1e293b; border-radius:6px; padding:6px 10px 6px 28px;">
+                <input class="form-check-input" type="checkbox" name="csvtbl_cb_${p.id}" id="csvtbl_cb_${p.id}_${f.id}" value="${f.id}">
+                <label class="form-check-label" for="csvtbl_cb_${p.id}_${f.id}" style="font-size:.82rem; cursor:pointer;">${f.label}</label>
+              </div>`).join('')}
+          </div>
+          <div class="d-flex gap-2 mb-2">
+            <button type="button" class="btn btn-sm" style="background:#334155; color:#94a3b8; border:none;" onclick="exportFieldTableTemplate('${p.id}')">
+              <i class="bi bi-download me-1"></i>Télécharger un modèle CSV
+            </button>
+            <label class="btn btn-sm mb-0" style="background:#334155; color:#94a3b8; border:none; cursor:pointer;">
+              <i class="bi bi-upload me-1"></i>Importer un CSV
+              <input type="file" accept=".csv" style="display:none;" onchange="importFieldTableCSV('${p.id}', this.files[0])">
+            </label>
+          </div>
+          <div id="csv_table_status_${p.id}" style="font-size:.8rem; line-height:1.5;"></div>`;
       } else if (p.type === 'text') {
         html += `<input class="form-control" type="text" name="param_${p.id}"
                         placeholder="${p.placeholder || ''}" autocomplete="off">`;
@@ -675,7 +870,12 @@
           </div>`;
         credentialParams.push({ id: p.id, botId });
       } else if (p.type === 'checkbox_group') {
+        let lastGroup = null;
         (p.options || []).forEach((opt, i) => {
+          if (opt.group && opt.group !== lastGroup) {
+            html += `<div class="text-uppercase fw-semibold" style="font-size:.72rem; letter-spacing:.04em; color:#64748b; margin-top:${lastGroup ? '10px' : '0'}; margin-bottom:4px;">${opt.group}</div>`;
+            lastGroup = opt.group;
+          }
           html += `
             <div class="p-2 rounded mb-1" style="background:#0f172a; border:1px solid #1e293b;">
               <div class="form-check mb-0">
@@ -774,7 +974,7 @@
     const { botId, scriptFile, scriptName, params } = pendingRun;
     const lines = [];
     for (const p of params) {
-      if (p.type === 'pricing_grid') {
+      if (p.type === 'pricing_grid' || p.type === 'fee_table') {
         const values = {};
         document.querySelectorAll(`#param_group_${p.id} .pricing-field`).forEach(input => {
           const v = input.value.trim();
@@ -793,8 +993,11 @@
             if (pinEl) selection[`pin_${f.id}`] = pinEl.value;
           }
         });
-        if (Object.keys(selection).length === 0) { alert('Sélectionne au moins un champ.'); return; }
         lines.push(JSON.stringify(selection));
+      } else if (p.type === 'csv_table_import') {
+        const data = (window.csvTableData || {})[p.id];
+        if (!data || !data.rows || !data.rows.length) { alert('Importe un CSV (avec au moins 1 ligne) avant de lancer.'); return; }
+        lines.push(JSON.stringify(data));
       } else if (p.type === 'text') {
         const input = document.querySelector(`input[name="param_${p.id}"]`);
         lines.push(input ? input.value.trim() : '');
@@ -935,6 +1138,92 @@
         if (input) { input.value = value; applied++; }
       }
       alert(`${applied} valeur(s) importée(s) depuis le CSV.`);
+    };
+    reader.readAsText(file, 'utf-8');
+  }
+
+  // ── UpdaterBot : table CSV (ID + champs dynamiques) ───────────────────────
+  window.csvTableData = window.csvTableData || {};
+
+  function exportFieldTableTemplate(paramId) {
+    const p = (window.currentParams || []).find(pp => pp.id === paramId);
+    const checked = [...document.querySelectorAll(`input[name="csvtbl_cb_${paramId}"]:checked`)].map(el => el.value);
+    if (!checked.length) { alert('Coche au moins un champ avant de télécharger le modèle.'); return; }
+    const fields = (p?.fields || []).filter(f => checked.includes(f.id));
+    const header = ['id', ...fields.map(f => f.id)];
+    const csv  = header.map(csvEscape).join(',') + '\n';
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    a.href = url;
+    a.download = 'updaterbot_template.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  function validateCsvValue(rule, value) {
+    if (!rule || value === '') return true;  // vide = champ non modifié pour cette ligne, jamais une erreur
+    if (rule.type === 'email') return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+    if (rule.type === 'regex' && rule.pattern) return new RegExp(rule.pattern).test(value);
+    return true;  // 'text' ou inconnu : pas de contrainte
+  }
+
+  function importFieldTableCSV(paramId, file) {
+    if (!file) return;
+    const p = (window.currentParams || []).find(pp => pp.id === paramId);
+    const allFields = p?.fields || [];
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const text  = String(e.target.result || '');
+      const lines = text.split(/\r?\n/).filter(l => l.trim() !== '');
+      if (lines.length < 2) { alert('Fichier CSV vide ou invalide.'); return; }
+
+      const header = parseCsvLine(lines[0]).map(h => h.trim().toLowerCase());
+      const idIdx  = header.indexOf('id');
+      if (idIdx === -1) { alert("Colonne 'id' introuvable dans le CSV."); return; }
+
+      const colIdx = {};
+      header.forEach((h, i) => { if (allFields.some(f => f.id === h)) colIdx[h] = i; });
+      const includedFields = Object.keys(colIdx);
+      if (!includedFields.length) { alert("Aucune colonne reconnue dans le CSV (en plus de 'id') — vérifie les noms de colonnes."); return; }
+
+      const rows   = [];
+      const errors = [];
+      for (let i = 1; i < lines.length; i++) {
+        const cols = parseCsvLine(lines[i]);
+        const id   = (cols[idIdx] || '').trim();
+        if (!id) continue;
+        const row = { id };
+        includedFields.forEach(colName => {
+          const fdef  = allFields.find(f => f.id === colName);
+          const value = (cols[colIdx[colName]] || '').trim();
+          if (value !== '' && !validateCsvValue(fdef.validate, value)) {
+            errors.push(`Ligne ${i + 1} (id ${id}) — ${fdef.label} : « ${value} » invalide${fdef.validate?.message ? ' (' + fdef.validate.message + ')' : ''}`);
+            return;
+          }
+          row[colName] = value;
+        });
+        rows.push(row);
+      }
+
+      // Coche automatiquement les colonnes détectées dans le fichier.
+      includedFields.forEach(colName => {
+        const cb = document.querySelector(`input[name="csvtbl_cb_${paramId}"][value="${colName}"]`);
+        if (cb) cb.checked = true;
+      });
+
+      window.csvTableData[paramId] = { columns: includedFields, rows };
+
+      const statusEl = document.getElementById(`csv_table_status_${paramId}`);
+      let msg = `✓ ${rows.length} ligne(s) importée(s) — colonnes : ${includedFields.map(c => (allFields.find(f => f.id === c)?.label || c)).join(', ')}.`;
+      if (errors.length) {
+        msg += `<br><span style="color:#f87171;">⚠ ${errors.length} valeur(s) invalide(s) ignorée(s) (champ laissé vide pour cette ligne) :</span><br>` +
+          errors.slice(0, 10).map(e => `<span style="color:#f87171;">${e}</span>`).join('<br>');
+        if (errors.length > 10) msg += `<br><span style="color:#f87171;">… et ${errors.length - 10} de plus.</span>`;
+      }
+      statusEl.innerHTML = msg;
     };
     reader.readAsText(file, 'utf-8');
   }

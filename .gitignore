@@ -38,3 +38,11 @@ __pycache__/
 .vscode/
 *.code-workspace
 .claude/
+
+# ── Packaging app de bureau (PyInstaller) ───────────────────────────────────
+.build_venv/
+build/
+dist/
+*.spec
+pw-browsers/
+*.zip
